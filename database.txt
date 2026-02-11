@@ -1,0 +1,232 @@
+-- Document status
+CREATE TYPE document_status AS ENUM ('active', 'archived', 'deleted');
+
+-- Access level
+CREATE TYPE access_level_type AS ENUM ('public', 'department', 'confidential');
+
+-- Access log actions
+CREATE TYPE access_action AS ENUM ('view', 'download', 'print', 'share');
+
+-- Workflow status
+CREATE TYPE workflow_status AS ENUM ('pending', 'approved', 'rejected', 'completed');
+
+
+CREATE TABLE document_categories (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  slug VARCHAR(100) UNIQUE NOT NULL,
+  parent_id INTEGER,
+  description TEXT,
+  icon VARCHAR(50),
+  color VARCHAR(20),
+
+  CONSTRAINT fk_category_parent
+    FOREIGN KEY (parent_id) REFERENCES document_categories(id)
+);
+
+CREATE TABLE documents (
+  id SERIAL PRIMARY KEY,
+
+  document_number VARCHAR(50) UNIQUE NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  description TEXT,
+
+  category_id INTEGER,
+  department_id INTEGER,
+
+  file_name VARCHAR(255),
+  file_path VARCHAR(500),
+  file_size INTEGER,
+  file_type VARCHAR(50),
+
+  uploaded_by INTEGER,
+
+  upload_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  expiry_date DATE,
+
+  status document_status DEFAULT 'active',
+  access_level access_level_type DEFAULT 'department',
+
+  version INTEGER DEFAULT 1,
+  parent_document_id INTEGER,
+
+  tags TEXT,
+  metadata JSONB,
+
+  CONSTRAINT fk_doc_category
+    FOREIGN KEY (category_id) REFERENCES document_categories(id),
+
+  CONSTRAINT fk_doc_department
+    FOREIGN KEY (department_id) REFERENCES departments(id),
+
+  CONSTRAINT fk_doc_uploaded_by
+    FOREIGN KEY (uploaded_by) REFERENCES users(id),
+
+  CONSTRAINT fk_parent_document
+    FOREIGN KEY (parent_document_id) REFERENCES documents(id)
+);
+
+
+CREATE TABLE document_versions (
+  id SERIAL PRIMARY KEY,
+  document_id INTEGER NOT NULL,
+  version_number INTEGER NOT NULL,
+
+  file_name VARCHAR(255),
+  file_path VARCHAR(500),
+  changes TEXT,
+
+  updated_by INTEGER,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT fk_version_document
+    FOREIGN KEY (document_id) REFERENCES documents(id),
+
+  CONSTRAINT fk_version_user
+    FOREIGN KEY (updated_by) REFERENCES users(id)
+);
+
+
+CREATE TABLE document_access_logs (
+  id SERIAL PRIMARY KEY,
+  document_id INTEGER NOT NULL,
+  user_id INTEGER,
+
+  action access_action,
+  ip_address VARCHAR(45),
+  user_agent TEXT,
+
+  access_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT fk_access_document
+    FOREIGN KEY (document_id) REFERENCES documents(id),
+
+  CONSTRAINT fk_access_user
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+
+CREATE TABLE document_workflows (
+  id SERIAL PRIMARY KEY,
+  document_id INTEGER NOT NULL,
+
+  step INTEGER NOT NULL,
+  action VARCHAR(100),
+
+  assigned_to INTEGER,
+  status workflow_status DEFAULT 'pending',
+
+  comments TEXT,
+  deadline DATE,
+  completed_at TIMESTAMP,
+
+  CONSTRAINT fk_workflow_document
+    FOREIGN KEY (document_id) REFERENCES documents(id),
+
+  CONSTRAINT fk_workflow_user
+    FOREIGN KEY (assigned_to) REFERENCES users(id)
+);
+
+
+-- Insert administrative document categories
+INSERT INTO document_categories (name, slug, parent_id, description, icon, color) VALUES
+('Government Orders', 'government-orders', NULL, 'Official government orders and circulars', 'fas fa-file-alt', '#2c3e50'),
+('Department Letters', 'department-letters', NULL, 'Inter-departmental correspondence', 'fas fa-envelope', '#3498db'),
+('High Court ROC', 'high-court-roc', NULL, 'High Court Registrar Office Communications', 'fas fa-landmark', '#e74c3c'),
+('Administrative Circulars', 'administrative-circulars', NULL, 'Administrative notifications and circulars', 'fas fa-bullhorn', '#f39c12'),
+('Financial Documents', 'financial-documents', NULL, 'Budget, accounts, and financial records', 'fas fa-file-invoice-dollar', '#27ae60');
+
+-- Government Orders Sub-categories
+INSERT INTO document_categories (name, slug, parent_id, description, icon, color) VALUES
+('Appointment Orders', 'appointment-orders',1, 'Staff appointment and transfer orders', 'fas fa-user-tie', '#34495e'),
+('Promotion Orders', 'promotion-orders',1, 'Promotion and seniority orders', 'fas fa-level-up-alt', '#2c3e50'),
+('Posting Orders', 'posting-orders',1, 'Posting and transfer orders', 'fas fa-exchange-alt', '#7f8c8d'),
+('Service Rules', 'service-rules',1, 'Service rules and regulations', 'fas fa-book', '#95a5a6'),
+('Pay Commission Orders', 'pay-commission-orders',1, 'Pay scale and allowance orders', 'fas fa-money-check-alt', '#ecf0f1'),
+('Disciplinary Actions', 'disciplinary-actions',1, 'Disciplinary proceedings and penalties', 'fas fa-exclamation-circle', '#e74c3c'),
+('Retirement Orders', 'retirement-orders',1, 'Retirement and superannuation orders', 'fas fa-user-clock', '#3498db'),
+('Leave Rules', 'leave-rules',1, 'Leave rules and sanction orders', 'fas fa-calendar-alt', '#2ecc71');
+
+-- Department Letters Sub-categories
+INSERT INTO document_categories (name, slug, parent_id, description, icon, color) VALUES
+('Correspondence with Govt.', 'correspondence-govt', 2, 'Letters to/from government departments', 'fas fa-inbox', '#2980b9'),
+('Internal Memos', 'internal-memos', 2, 'Internal office memorandums', 'fas fa-sticky-note', '#3498db'),
+('Reminder Letters', 'reminder-letters', 2, 'Follow-up and reminder correspondence', 'fas fa-bell', '#f1c40f'),
+('Acknowledgement Letters', 'acknowledgement-letters', 2, 'Receipt acknowledgements', 'fas fa-check-circle', '#2ecc71'),
+('Complaint Letters', 'complaint-letters', 2, 'Public and staff complaints', 'fas fa-exclamation-triangle', '#e74c3c'),
+('Recommendation Letters', 'recommendation-letters', 2, 'Recommendations and references', 'fas fa-thumbs-up', '#9b59b6'),
+('Information Requests', 'information-requests', 2, 'RTI and information requests', 'fas fa-question-circle', '#1abc9c'),
+('Coordination Letters', 'coordination-letters', 2, 'Inter-department coordination', 'fas fa-handshake', '#e67e22');
+
+-- High Court ROC Sub-categories
+INSERT INTO document_categories (name, slug, parent_id, description, icon, color) VALUES
+('Case Allocation Orders', 'case-allocation-orders', 3, 'Case distribution among benches', 'fas fa-gavel', '#c0392b'),
+('Judicial Notifications', 'judicial-notifications', 3, 'Court notifications and announcements', 'fas fa-bullhorn', '#e74c3c'),
+('Practice Directions', 'practice-directions', 3, 'Court practice and procedure directions', 'fas fa-directions', '#d35400'),
+('Rules Committee Orders', 'rules-committee-orders', 3, 'Rules and procedure amendments', 'fas fa-clipboard-list', '#a93226'),
+('Registry Circulars', 'registry-circulars', 3, 'Registry office circulars', 'fas fa-file-contract', '#922b21'),
+('Cause Lists', 'cause-lists', 3, 'Daily and weekly cause lists', 'fas fa-list-ol', '#7b241c'),
+('Judgment Copies', 'judgment-copies', 3, 'Certified judgment copies', 'fas fa-file-signature', '#641e16'),
+-- Judicial Appointments
+('Judicial Appointments', 'judicial-appointments', 3, 'Appointment of judges and judicial officers', 'fas fa-user-gavel', '#2c3e50'),
+-- Court Holidays
+('Court Holidays', 'court-holidays', 3, 'Court holiday notifications', 'fas fa-calendar-times', '#f39c12'),
+-- Case Transfer Orders
+('Case Transfer Orders', 'case-transfer-orders', 3, 'Transfer of cases between courts', 'fas fa-exchange-alt', '#3498db');
+
+-- Administrative Circulars Sub-categories
+INSERT INTO document_categories (name, slug, parent_id, description, icon, color) VALUES
+('Office Timing Circulars', 'office-timing-circulars', 4, 'Office hours and timing notifications', 'fas fa-clock', '#f39c12'),
+('Security Circulars', 'security-circulars', 4, 'Security protocols and guidelines', 'fas fa-shield-alt', '#2c3e50'),
+('IT Policy Circulars', 'it-policy-circulars', 4, 'IT and computer usage policies', 'fas fa-laptop-code', '#3498db'),
+('Visitor Management', 'visitor-management', 4, 'Visitor entry and management rules', 'fas fa-user-friends', '#9b59b6'),
+('Record Management', 'record-management', 4, 'Record keeping and maintenance', 'fas fa-archive', '#e67e22'),
+('Library Rules', 'library-rules', 4, 'Library and reading room rules', 'fas fa-book-reader', '#1abc9c'),
+('Vehicle Usage', 'vehicle-usage', 4, 'Official vehicle usage policies', 'fas fa-car', '#e74c3c'),
+('Maintenance Orders', 'maintenance-orders', 4, 'Building and equipment maintenance', 'fas fa-tools', '#95a5a6');
+
+-- Financial Documents Sub-categories
+INSERT INTO document_categories (name, slug, parent_id, description, icon, color) VALUES
+('Budget Allocations', 'budget-allocations', 5, 'Annual budget and allocations', 'fas fa-coins', '#27ae60'),
+('Expenditure Statements', 'expenditure-statements', 5, 'Monthly expenditure reports', 'fas fa-file-invoice', '#229954'),
+('Salary Bills', 'salary-bills', 5, 'Salary and wage bills', 'fas fa-money-bill-wave', '#52be80'),
+('TA/DA Bills', 'ta-da-bills', 5, 'Travel and daily allowance claims', 'fas fa-plane', '#58d68d'),
+('Contingency Bills', 'contingency-bills', 5, 'Contingency expenditure bills', 'fas fa-receipt', '#82e0aa'),
+('Audit Reports', 'audit-reports', 5, 'Internal and external audit reports', 'fas fa-search-dollar', '#145a32'),
+('Grant Sanctions', 'grant-sanctions', 5, 'Grants and fund sanctions', 'fas fa-hand-holding-usd', '#196f3d'),
+('Bank Correspondence', 'bank-correspondence', 5, 'Bank statements and correspondence', 'fas fa-university', '#0e6655');
+
+-- Additional Important Categories
+INSERT INTO document_categories (name, slug, parent_id, description, icon, color) VALUES
+('Annual Reports', 'annual-reports', NULL, 'Annual administrative reports', 'fas fa-chart-bar', '#8e44ad'),
+('Training Materials', 'training-materials', NULL, 'Judicial and staff training materials', 'fas fa-chalkboard-teacher', '#16a085'),
+('Meeting Minutes', 'meeting-minutes', NULL, 'Minutes of meetings', 'fas fa-clipboard-check', '#d35400'),
+('Inventory Records', 'inventory-records', NULL, 'Court property and inventory records', 'fas fa-boxes', '#7d3c98');
+
+-- Annual Reports Sub-categories
+INSERT INTO document_categories (name, slug, parent_id, description, icon, color) VALUES
+('Performance Reports', 'performance-reports', 45, 'Court performance statistics', 'fas fa-chart-line', '#9b59b6'),
+('Case Disposal Reports', 'case-disposal-reports', 45, 'Monthly/quarterly case disposal', 'fas fa-tasks', '#8e44ad'),
+('Infrastructure Reports', 'infrastructure-reports', 45, 'Building and infrastructure status', 'fas fa-building', '#7d3c98'),
+('Staff Strength Reports', 'staff-strength-reports', 45, 'Staff position and vacancies', 'fas fa-users', '#6c3483');
+
+-- Training Materials Sub-categories
+INSERT INTO document_categories (name, slug, parent_id, description, icon, color) VALUES
+('Judicial Training', 'judicial-training', 46, 'Judges training programs', 'fas fa-graduation-cap', '#138d75'),
+('Staff Training', 'staff-training', 46, 'Administrative staff training', 'fas fa-user-graduate', '#117a65'),
+('Workshop Materials', 'workshop-materials', 46, 'Workshop and seminar materials', 'fas fa-chalkboard', '#0e6655'),
+('Training Manuals', 'training-manuals', 46, 'Training guides and manuals', 'fas fa-book-open', '#0b5345');
+
+-- Meeting Minutes Sub-categories
+INSERT INTO document_categories (name, slug, parent_id, description, icon, color) VALUES
+('Full Court Meetings', 'full-court-meetings', 47, 'Full court meeting minutes', 'fas fa-landmark', '#a04000'),
+('Administrative Committee', 'administrative-committee', 47, 'Administrative committee meetings', 'fas fa-users-cog', '#ba4a00'),
+('Purchase Committee', 'purchase-committee', 47, 'Purchase committee meetings', 'fas fa-shopping-cart', '#d35400'),
+('Building Committee', 'building-committee', 47, 'Building committee meetings', 'fas fa-hard-hat', '#e67e22');
+
+-- Inventory Records Sub-categories
+INSERT INTO document_categories (name, slug, parent_id, description, icon, color) VALUES
+('Furniture Inventory', 'furniture-inventory', 48, 'Furniture and fixtures records', 'fas fa-couch', '#6c3483'),
+('IT Equipment', 'it-equipment', 48, 'Computers and IT equipment', 'fas fa-desktop', '#7d3c98'),
+('Library Books', 'library-books', 48, 'Library book inventory', 'fas fa-book', '#8e44ad'),
+('Vehicle Records', 'vehicle-records', 48, 'Official vehicle records', 'fas fa-car', '#9b59b6');
